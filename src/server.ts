@@ -1,11 +1,25 @@
 import express from "express";
 import crypto from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 
 const SECRET: string = process.env.WEBHOOK_SECRET ?? "";
 if (!SECRET) {
   console.error("WEBHOOK_SECRET is not set");
   process.exit(1);
 }
+
+const db = new DatabaseSync("webhook-lab.db");
+db.exec(`
+  CREATE TABLE IF NOT EXISTS events (
+    id TEXT PRIMARY KEY,
+    amount INTEGER NOT NULL,
+    ref TEXT NOT NULL,
+    received_at TEXT NOT NULL
+  )
+`);
+const insertEvent = db.prepare(
+  "INSERT OR IGNORE INTO events (id, amount, ref, received_at) VALUES (?, ?, ?, ?)"
+);
 
 const app = express();
 
@@ -45,14 +59,34 @@ app.post(
       return;
     }
 
+    let event: any;
     try {
-      const event = JSON.parse(req.body.toString("utf8"));
-      console.log("ACCEPTED:", event);
-      res.sendStatus(200);
+      event = JSON.parse(req.body.toString("utf8"));
     } catch {
       console.log("REJECTED: signed but not valid JSON");
       res.sendStatus(400);
+      return;
     }
+
+    if (
+      typeof event.id !== "string" ||
+      typeof event.ref !== "string" ||
+      !Number.isInteger(event.amount)
+    ) {
+      console.log("REJECTED: missing or invalid fields");
+      res.sendStatus(400);
+      return;
+    }
+
+    const result = insertEvent.run(event.id, event.amount, event.ref, new Date().toISOString());
+    if (Number(result.changes) === 0) {
+      console.log("DUPLICATE ignored:", event.id);
+      res.sendStatus(200);
+      return;
+    }
+
+    console.log("ACCEPTED:", event);
+    res.sendStatus(200);
   }
 );
 

@@ -3,8 +3,9 @@ import crypto from "node:crypto";
 async function main() {
   const secret = process.env.WEBHOOK_SECRET ?? "";
   const mode = process.argv[2] ?? "valid";
+  const id = process.argv[3] ?? crypto.randomUUID();
 
-  const body = JSON.stringify({ amount: 100, ref: "test1" });
+  const body = JSON.stringify({ id, amount: 100, ref: "test1" });
   let timestamp = Math.floor(Date.now() / 1000);
   if (mode === "stale") timestamp -= 3600;
 
@@ -26,7 +27,7 @@ async function main() {
     headers,
     body: sentBody,
   });
-  console.log(mode, "->", res.status);
+  console.log(mode, id, "->", res.status);
 }
 
 main();
