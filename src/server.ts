@@ -14,12 +14,40 @@ db.exec(`
     id TEXT PRIMARY KEY,
     amount INTEGER NOT NULL,
     ref TEXT NOT NULL,
-    received_at TEXT NOT NULL
+    received_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    processed_at TEXT
   )
 `);
 const insertEvent = db.prepare(
   "INSERT OR IGNORE INTO events (id, amount, ref, received_at) VALUES (?, ?, ?, ?)"
 );
+const pendingStmt = db.prepare(
+  "SELECT id, amount, ref FROM events WHERE status = 'pending' ORDER BY received_at LIMIT 10"
+);
+const markDone = db.prepare(
+  "UPDATE events SET status = 'processed', processed_at = ? WHERE id = ?"
+);
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+let busy = false;
+async function processPending() {
+  if (busy) return;
+  busy = true;
+  try {
+    const rows = pendingStmt.all() as any[];
+    for (const row of rows) {
+      console.log("PROCESSING:", row.id);
+      await sleep(3000); // stand-in for slow work
+      markDone.run(new Date().toISOString(), row.id);
+      console.log("PROCESSED:", row.id);
+    }
+  } finally {
+    busy = false;
+  }
+}
+setInterval(processPending, 1000);
 
 const app = express();
 
@@ -85,7 +113,7 @@ app.post(
       return;
     }
 
-    console.log("ACCEPTED:", event);
+    console.log("ACCEPTED and queued:", event);
     res.sendStatus(200);
   }
 );

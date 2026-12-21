@@ -22,12 +22,13 @@ async function main() {
     headers["x-signature"] = signature;
   }
 
+  const start = Date.now();
   const res = await fetch("http://localhost:3000/webhooks/payments", {
     method: "POST",
     headers,
     body: sentBody,
   });
-  console.log(mode, id, "->", res.status);
+  console.log(mode, id, "->", res.status, `${Date.now() - start}ms`);
 }
 
 main();
