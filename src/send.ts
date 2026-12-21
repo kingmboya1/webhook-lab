@@ -23,7 +23,8 @@ async function main() {
   }
 
   const start = Date.now();
-  const res = await fetch("http://127.0.0.1:3000/webhooks/payments", {
+  const url = process.env.WEBHOOK_URL ?? "http://127.0.0.1:3000/webhooks/payments";
+  const res = await fetch(url, {
     method: "POST",
     headers,
     body: sentBody,

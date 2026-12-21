@@ -1,0 +1,8 @@
+{
+	auto_https disable_redirects
+}
+
+localhost:8443 {
+	bind 127.0.0.1
+	reverse_proxy 127.0.0.1:3000
+}
