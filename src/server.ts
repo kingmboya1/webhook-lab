@@ -50,6 +50,39 @@ async function processPending() {
 setInterval(processPending, 1000);
 
 const app = express();
+app.set("trust proxy", "loopback");
+
+const WINDOW_MS = 60_000;
+const MAX_REQUESTS = 30;
+const hits = new Map<string, { count: number; windowStart: number }>();
+
+function rateLimit(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const ip = req.ip ?? "unknown";
+  const now = Date.now();
+  const entry = hits.get(ip);
+
+  if (!entry || now - entry.windowStart >= WINDOW_MS) {
+    hits.set(ip, { count: 1, windowStart: now });
+    next();
+    return;
+  }
+
+  entry.count += 1;
+  if (entry.count > MAX_REQUESTS) {
+    console.log("RATE LIMITED:", ip);
+    res.set("Retry-After", String(Math.ceil((entry.windowStart + WINDOW_MS - now) / 1000)));
+    res.sendStatus(429);
+    return;
+  }
+  next();
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, entry] of hits) {
+    if (now - entry.windowStart >= WINDOW_MS) hits.delete(ip);
+  }
+}, WINDOW_MS);
 
 function verify(rawBody: Buffer, timestamp?: string, signature?: string): string | null {
   if (!timestamp || !signature) return "missing headers";
@@ -72,6 +105,7 @@ function verify(rawBody: Buffer, timestamp?: string, signature?: string): string
 
 app.post(
   "/webhooks/payments",
+  rateLimit,
   express.raw({ type: "application/json", limit: "10kb" }),
   (req, res) => {
     if (!Buffer.isBuffer(req.body)) {
