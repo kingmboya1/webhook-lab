@@ -28,6 +28,8 @@ const pendingStmt = db.prepare(
 const markDone = db.prepare(
   "UPDATE events SET status = 'processed', processed_at = ? WHERE id = ?"
 );
+const getEvent = db.prepare("SELECT amount, ref FROM events WHERE id = ?");
+const MAX_AMOUNT = 1_000_000; // lab placeholder; real limits come from the provider
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -132,8 +134,13 @@ app.post(
 
     if (
       typeof event.id !== "string" ||
+      event.id.length < 1 ||
+      event.id.length > 100 ||
       typeof event.ref !== "string" ||
-      !Number.isInteger(event.amount)
+      event.ref.length > 200 ||
+      !Number.isSafeInteger(event.amount) ||
+      event.amount < 1 ||
+      event.amount > MAX_AMOUNT
     ) {
       console.log("REJECTED: missing or invalid fields");
       res.sendStatus(400);
@@ -142,6 +149,12 @@ app.post(
 
     const result = insertEvent.run(event.id, event.amount, event.ref, new Date().toISOString());
     if (Number(result.changes) === 0) {
+      const existing = getEvent.get(event.id) as any;
+      if (existing && (existing.amount !== event.amount || existing.ref !== event.ref)) {
+        console.log("CONFLICT: same id, different content:", event.id);
+        res.sendStatus(409);
+        return;
+      }
       console.log("DUPLICATE ignored:", event.id);
       res.sendStatus(200);
       return;
