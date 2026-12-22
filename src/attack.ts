@@ -52,6 +52,7 @@ async function main() {
   await attack("12 empty id", ev("", 100));
   await attack("13 timestamp one hour ahead", ev(`a13_${run}`, 100), { timestamp: Math.floor(Date.now() / 1000) + 3600 });
   await attack("14 GET instead of POST", "", { method: "GET" });
+  await attack("15 newline in id (log forging)", ev(`a15_${run}\nFORGED LOG LINE`, 100));
 }
 
 main();
