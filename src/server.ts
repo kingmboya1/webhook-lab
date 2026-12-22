@@ -134,8 +134,7 @@ app.post(
 
     if (
       typeof event.id !== "string" ||
-      event.id.length < 1 ||
-      event.id.length > 100 ||
+      !/^[A-Za-z0-9_-]{1,100}$/.test(event.id) ||
       typeof event.ref !== "string" ||
       event.ref.length > 200 ||
       !Number.isSafeInteger(event.amount) ||
